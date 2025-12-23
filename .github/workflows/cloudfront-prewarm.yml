@@ -1,0 +1,62 @@
+name: CloudFront Cache Warm (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Warm mode"
+        required: true
+        default: "full"
+        type: choice
+        options:
+          - full
+          - mobile-only
+          - desktop-only
+
+      scope:
+        description: "Which stores to warm"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - single
+
+      store_url:
+        description: "Single store URL (used only if scope=single)"
+        required: false
+        default: ""
+
+      intensity:
+        description: "Concurrency intensity"
+        required: true
+        default: "medium"
+        type: choice
+        options:
+          - low
+          - medium
+          - high
+
+jobs:
+  warm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Warm CloudFront cache
+        env:
+          MODE: ${{ github.event.inputs.mode }}
+          SCOPE: ${{ github.event.inputs.scope }}
+          STORE_URL: ${{ github.event.inputs.store_url }}
+          INTENSITY: ${{ github.event.inputs.intensity }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+        run: python warm_cloudfront.py
