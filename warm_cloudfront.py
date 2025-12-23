@@ -3,36 +3,26 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import time
 import os
 
+# ---------------- API CONFIG ----------------
+STORES_API = "https://uat.zbapps.zenbasket.in/v1/stores/list"
+HEADERS = {
+    "Origin": "https://activestores.in.getzenbasket.com"
+}
+
 # ---------------- INPUTS ----------------
 MODE = os.getenv("MODE", "full")
-SCOPE = os.getenv("SCOPE", "all")
-STORE_URL = os.getenv("STORE_URL", "").strip()
 INTENSITY = os.getenv("INTENSITY", "medium")
 
-# ---------------- STORES ----------------
-ALL_STORES = [
-    "https://www.wrapstoresalem.in",
-    "https://www.houseofnatura.in",
-    # ...
-]
-
-if SCOPE == "single" and STORE_URL:
-    STORES = [STORE_URL]
-else:
-    STORES = ALL_STORES
-
-# ---------------- CONCURRENCY ----------------
 INTENSITY_MAP = {
     "low": 8,
     "medium": 15,
     "high": 30
 }
-MAX_WORKERS = INTENSITY_MAP.get(INTENSITY, 15)
 
-REQUEST_DELAY = 1
+MAX_WORKERS = INTENSITY_MAP.get(INTENSITY, 15)
+REQUEST_DELAY = 5
 TIMEOUT = 25
 
-# ---------------- USER AGENTS ----------------
 UA_MAP = {
     "mobile-only": [
         ("MOBILE", "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.79 Mobile Safari/537.36")
@@ -48,7 +38,29 @@ UA_MAP = {
 
 UA_LIST = UA_MAP.get(MODE, UA_MAP["full"])
 
-# ---------------- LOGIC ----------------
+# ---------------- FETCH STORES ----------------
+def fetch_active_stores():
+    try:
+        r = requests.get(STORES_API, headers=HEADERS, timeout=20)
+        r.raise_for_status()
+        data = r.json()
+
+        stores = []
+        for item in data:
+            url = item.get("final_url")
+            if not url:
+                continue
+            if not url.startswith(("http://", "https://")):
+                url = f"https://{url}"
+            stores.append(url)
+
+        return stores
+
+    except Exception as e:
+        print(f"❌ Failed to fetch stores: {e}")
+        return []
+
+# ---------------- WARM LOGIC ----------------
 def warm_store(url):
     output = []
     for device, ua in UA_LIST:
@@ -70,12 +82,16 @@ def warm_store(url):
     return output
 
 # ---------------- RUN ----------------
-print("\n🔥 Manual CloudFront Cache Warm")
+print("\n🔥 CloudFront Cache Warm (Dynamic Stores)")
 print("=" * 100)
-print(f"Mode       : {MODE}")
-print(f"Scope      : {SCOPE}")
-print(f"Intensity  : {INTENSITY}")
-print(f"Stores     : {len(STORES)}")
+
+STORES = fetch_active_stores()
+
+if not STORES:
+    print("❌ No active stores found. Exiting.")
+    exit(1)
+
+print(f"📦 Active stores fetched: {len(STORES)}")
 print("=" * 100)
 
 start = time.time()
